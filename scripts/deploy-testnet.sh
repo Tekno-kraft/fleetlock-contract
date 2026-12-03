@@ -65,6 +65,19 @@ FACTORY_ID=$(stellar contract deploy \
   --tag "$FLEET_TAG")
 echo "FACTORY_ID=$FACTORY_ID"
 
+echo "==> Registering fleet tag '$FLEET_TAG' on governor..."
+stellar contract invoke \
+  --id "$GOVERNOR_ID" \
+  --source "$SOURCE_ACCOUNT" \
+  --network "$NETWORK" \
+  -- \
+  register_tag \
+  --signer "$ADMIN_ADDR" \
+  --tag "$FLEET_TAG" \
+  --initial_wasm_hash "$VAULT_V1_HASH" \
+  --factory "$FACTORY_ID" \
+  --label "Demo Vault Fleet"
+
 echo ""
 echo "Deployment complete on $NETWORK:"
 echo "  REGISTRY_ID   = $REGISTRY_ID"
