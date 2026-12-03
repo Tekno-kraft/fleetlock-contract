@@ -207,6 +207,127 @@ impl FleetGovernor {
         events::emit_proposal_approved(&env, proposal_id, &signer);
         Ok(())
     }
+
+    /// Vetoes a pending or queued upgrade proposal (guardian only).
+    pub fn veto_upgrade(
+        env: Env,
+        guardian: Address,
+        proposal_id: u64,
+        reason: String,
+    ) -> Result<(), GovernorError> {
+        guardian.require_auth();
+
+        let config = Self::load_config(&env);
+        if guardian != config.guardian {
+            return Err(GovernorError::NotGuardian);
+        }
+
+        let prop_key = DataKey::Proposal(proposal_id);
+        let mut proposal: UpgradeProposal = env
+            .storage()
+            .persistent()
+            .get(&prop_key)
+            .ok_or(GovernorError::ProposalNotFound)?;
+
+        if proposal.status != ProposalStatus::Pending && proposal.status != ProposalStatus::Queued {
+            return Err(GovernorError::InvalidStatus);
+        }
+
+        proposal.status = ProposalStatus::Vetoed;
+        env.storage().persistent().set(&prop_key, &proposal);
+        extend_persistent_ttl(&env, &prop_key);
+
+        events::emit_proposal_vetoed(&env, proposal_id, &guardian, &reason);
+        Ok(())
+    }
+
+    /// Pauses or unpauses proposal creation and execution (guardian only).
+    pub fn set_paused(env: Env, guardian: Address, paused: bool) -> Result<(), GovernorError> {
+        guardian.require_auth();
+
+        let config = Self::load_config(&env);
+        if guardian != config.guardian {
+            return Err(GovernorError::NotGuardian);
+        }
+
+        env.storage().instance().set(&DataKey::Paused, &paused);
+        extend_instance_ttl(&env);
+
+        events::emit_paused(&env, &guardian, paused);
+        Ok(())
+    }
+
+    /// Executes a queued upgrade proposal after its timelock has elapsed.
+    pub fn execute_upgrade(
+        env: Env,
+        executor: Address,
+        proposal_id: u64,
+    ) -> Result<(), GovernorError> {
+        executor.require_auth();
+        Self::require_not_paused(&env)?;
+
+        let config = Self::load_config(&env);
+        let prop_key = DataKey::Proposal(proposal_id);
+        let mut proposal: UpgradeProposal = env
+            .storage()
+            .persistent()
+            .get(&prop_key)
+            .ok_or(GovernorError::ProposalNotFound)?;
+
+        if proposal.status != ProposalStatus::Queued {
+            return Err(GovernorError::InvalidStatus);
+        }
+        if env.ledger().timestamp() < proposal.eta {
+            return Err(GovernorError::TimelockNotElapsed);
+        }
+
+        env.executable_refs()
+            .set(&proposal.tag, &proposal.new_wasm_hash);
+
+        let tag_key = DataKey::TagHash(proposal.tag.clone());
+        env.storage()
+            .persistent()
+            .set(&tag_key, &proposal.new_wasm_hash);
+        extend_persistent_ttl(&env, &tag_key);
+
+        proposal.status = ProposalStatus::Executed;
+        env.storage().persistent().set(&prop_key, &proposal);
+        extend_persistent_ttl(&env, &prop_key);
+
+        FleetRegistryClient::new(&env, &config.registry).sync_wasm_hash(
+            &env.current_contract_address(),
+            &proposal.tag,
+            &proposal.new_wasm_hash,
+        );
+
+        events::emit_proposal_executed(&env, proposal_id, &proposal.tag, &proposal.new_wasm_hash);
+        Ok(())
+    }
+
+    /// Returns the governor configuration.
+    pub fn get_config(env: Env) -> GovernorConfig {
+        Self::load_config(&env)
+    }
+
+    /// Returns whether the governor is currently paused.
+    pub fn is_paused(env: Env) -> bool {
+        env.storage()
+            .instance()
+            .get(&DataKey::Paused)
+            .unwrap_or(false)
+    }
+
+    /// Returns the current WASM hash recorded for `tag`.
+    pub fn get_tag_hash(env: Env, tag: String) -> Option<BytesN<32>> {
+        env.storage().persistent().get(&DataKey::TagHash(tag))
+    }
+
+    /// Returns an upgrade proposal by ID.
+    pub fn get_proposal(env: Env, proposal_id: u64) -> Option<UpgradeProposal> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::Proposal(proposal_id))
+    }
 }
 
 impl FleetGovernor {
