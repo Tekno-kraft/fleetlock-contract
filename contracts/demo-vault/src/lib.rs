@@ -45,11 +45,7 @@ impl DemoVault {
     pub fn ping(env: Env, caller: Address) -> u64 {
         caller.require_auth();
 
-        let counter: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::Counter)
-            .unwrap_or(0);
+        let counter: u64 = env.storage().instance().get(&DataKey::Counter).unwrap_or(0);
         let next = counter
             .checked_add(1)
             .unwrap_or_else(|| panic_with_error!(&env, soroban_sdk::Error::from_contract_error(1)));
@@ -68,11 +64,7 @@ impl DemoVault {
             .instance()
             .get(&DataKey::Owner)
             .unwrap_or_else(|| panic_with_error!(&env, soroban_sdk::Error::from_contract_error(2)));
-        let counter: u64 = env
-            .storage()
-            .instance()
-            .get(&DataKey::Counter)
-            .unwrap_or(0);
+        let counter: u64 = env.storage().instance().get(&DataKey::Counter).unwrap_or(0);
         let ver = Self::version(env);
         (owner, counter, ver)
     }

@@ -2,12 +2,7 @@
 use soroban_sdk::{symbol_short, Address, BytesN, Env, String, Symbol};
 
 /// Emits an event when a new fleet is registered.
-pub fn emit_fleet_registered(
-    env: &Env,
-    governor: &Address,
-    tag: &String,
-    wasm_hash: &BytesN<32>,
-) {
+pub fn emit_fleet_registered(env: &Env, governor: &Address, tag: &String, wasm_hash: &BytesN<32>) {
     env.events().publish(
         (symbol_short!("fleet_reg"), governor.clone(), tag.clone()),
         wasm_hash.clone(),
@@ -27,12 +22,7 @@ pub fn emit_fleet_synced(env: &Env, governor: &Address, tag: &String, new_wasm_h
 }
 
 /// Emits an event when a new instance is registered under a fleet.
-pub fn emit_instance_registered(
-    env: &Env,
-    governor: &Address,
-    tag: &String,
-    instance: &Address,
-) {
+pub fn emit_instance_registered(env: &Env, governor: &Address, tag: &String, instance: &Address) {
     env.events().publish(
         (symbol_short!("inst_reg"), governor.clone(), tag.clone()),
         instance.clone(),

@@ -137,10 +137,7 @@ impl FleetGovernor {
 
         let now = env.ledger().timestamp();
         let (status, eta) = if config.threshold == 1 {
-            (
-                ProposalStatus::Queued,
-                now.saturating_add(timelock_secs),
-            )
+            (ProposalStatus::Queued, now.saturating_add(timelock_secs))
         } else {
             (ProposalStatus::Pending, 0)
         };

@@ -165,12 +165,7 @@ impl FleetRegistry {
     }
 
     /// Returns the registered instance address at `index` for `(governor, tag)`.
-    pub fn get_instance(
-        env: Env,
-        governor: Address,
-        tag: String,
-        index: u32,
-    ) -> Option<Address> {
+    pub fn get_instance(env: Env, governor: Address, tag: String, index: u32) -> Option<Address> {
         env.storage()
             .persistent()
             .get(&DataKey::Instance(governor, tag, index))

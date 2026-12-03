@@ -35,12 +35,7 @@ impl MockRegistry {
     ) {
     }
 
-    pub fn sync_wasm_hash(
-        _env: Env,
-        _governor: Address,
-        _tag: String,
-        _new_wasm_hash: BytesN<32>,
-    ) {
+    pub fn sync_wasm_hash(_env: Env, _governor: Address, _tag: String, _new_wasm_hash: BytesN<32>) {
     }
 }
 
@@ -48,13 +43,7 @@ fn setup_governor(
     env: &Env,
     threshold: u32,
     min_timelock_secs: u64,
-) -> (
-    FleetGovernorClient<'_>,
-    Address,
-    Address,
-    Address,
-    Address,
-) {
+) -> (FleetGovernorClient<'_>, Address, Address, Address, Address) {
     let registry_id = env.register(MockRegistry, ());
     let signer1 = Address::generate(env);
     let signer2 = Address::generate(env);
@@ -63,7 +52,13 @@ fn setup_governor(
 
     let gov_id = env.register(
         FleetGovernor,
-        (&registry_id, &signers, &threshold, &min_timelock_secs, &guardian),
+        (
+            &registry_id,
+            &signers,
+            &threshold,
+            &min_timelock_secs,
+            &guardian,
+        ),
     );
     let client = FleetGovernorClient::new(env, &gov_id);
     (client, signer1, signer2, guardian, registry_id)
@@ -77,7 +72,10 @@ fn test_invalid_config_duplicate_signers() {
     let s1 = Address::generate(&env);
     let guardian = Address::generate(&env);
     let signers = vec![&env, s1.clone(), s1];
-    env.register(FleetGovernor, (&registry_id, &signers, &1u32, &60u64, &guardian));
+    env.register(
+        FleetGovernor,
+        (&registry_id, &signers, &1u32, &60u64, &guardian),
+    );
 }
 
 #[test]
@@ -88,7 +86,10 @@ fn test_invalid_config_threshold_exceeds_signers() {
     let s1 = Address::generate(&env);
     let guardian = Address::generate(&env);
     let signers = vec![&env, s1];
-    env.register(FleetGovernor, (&registry_id, &signers, &2u32, &60u64, &guardian));
+    env.register(
+        FleetGovernor,
+        (&registry_id, &signers, &2u32, &60u64, &guardian),
+    );
 }
 
 #[test]

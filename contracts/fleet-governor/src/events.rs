@@ -17,10 +17,8 @@ pub fn emit_proposal_created(env: &Env, id: u64, tag: &String, new_wasm_hash: &B
 
 /// Emits an event when a signer approves an upgrade proposal.
 pub fn emit_proposal_approved(env: &Env, proposal_id: u64, signer: &Address) {
-    env.events().publish(
-        (symbol_short!("prop_app"), proposal_id, signer.clone()),
-        (),
-    );
+    env.events()
+        .publish((symbol_short!("prop_app"), proposal_id, signer.clone()), ());
 }
 
 /// Emits an event when the guardian vetoes an upgrade proposal.

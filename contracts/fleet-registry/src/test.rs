@@ -25,13 +25,7 @@ fn test_register_fleet_and_getters() {
     assert_eq!(client.get_fleet_count(), 0);
     assert_eq!(client.get_fleet_at(&0), None);
 
-    client.register_fleet(
-        &governor,
-        &tag,
-        &wasm_hash,
-        &Some(factory.clone()),
-        &label,
-    );
+    client.register_fleet(&governor, &tag, &wasm_hash, &Some(factory.clone()), &label);
 
     assert_eq!(client.get_fleet_count(), 1);
     let fleet_id = client.get_fleet_at(&0).unwrap();
@@ -107,13 +101,7 @@ fn test_register_instance_and_dedup() {
         Err(Ok(RegistryError::FleetNotFound))
     );
 
-    client.register_fleet(
-        &governor,
-        &tag,
-        &wasm_hash,
-        &Some(factory.clone()),
-        &label,
-    );
+    client.register_fleet(&governor, &tag, &wasm_hash, &Some(factory.clone()), &label);
 
     // Unauthorized caller rejected
     assert_eq!(
