@@ -10,7 +10,7 @@ pub use storage::{GovernorConfig, ProposalStatus, UpgradeProposal};
 
 use registry_client::FleetRegistryClient;
 use soroban_sdk::{
-    contract, contractimpl, panic_with_error, Address, BytesN, Env, String, Vec,
+    contract, contractimpl, panic_with_error, vec, Address, BytesN, Env, String, Vec,
 };
 use storage::{extend_instance_ttl, extend_persistent_ttl, DataKey};
 
@@ -95,6 +95,116 @@ impl FleetGovernor {
         );
 
         events::emit_tag_registered(&env, &tag, &initial_wasm_hash);
+        Ok(())
+    }
+
+    /// Proposes a WASM hash upgrade for an existing fleet tag.
+    pub fn propose_upgrade(
+        env: Env,
+        proposer: Address,
+        tag: String,
+        new_wasm_hash: BytesN<32>,
+        timelock_secs: u64,
+        metadata_uri: String,
+    ) -> Result<u64, GovernorError> {
+        proposer.require_auth();
+        Self::require_not_paused(&env)?;
+
+        let config = Self::load_config(&env);
+        Self::require_signer(&config, &proposer)?;
+
+        let current_hash: BytesN<32> = env
+            .storage()
+            .persistent()
+            .get(&DataKey::TagHash(tag.clone()))
+            .ok_or(GovernorError::UnknownTag)?;
+
+        if new_wasm_hash == current_hash {
+            return Err(GovernorError::SameWasmHash);
+        }
+        if timelock_secs < config.min_timelock_secs {
+            return Err(GovernorError::TimelockTooShort);
+        }
+
+        let id: u64 = env
+            .storage()
+            .instance()
+            .get(&DataKey::NextProposalId)
+            .unwrap_or(1);
+
+        let now = env.ledger().timestamp();
+        let (status, eta) = if config.threshold == 1 {
+            (
+                ProposalStatus::Queued,
+                now.checked_add(timelock_secs).unwrap_or(u64::MAX),
+            )
+        } else {
+            (ProposalStatus::Pending, 0)
+        };
+
+        let proposal = UpgradeProposal {
+            id,
+            tag: tag.clone(),
+            proposer: proposer.clone(),
+            new_wasm_hash: new_wasm_hash.clone(),
+            approvals: vec![&env, proposer],
+            timelock_secs,
+            eta,
+            status,
+            metadata_uri,
+            created_at: now,
+        };
+
+        let prop_key = DataKey::Proposal(id);
+        env.storage().persistent().set(&prop_key, &proposal);
+        extend_persistent_ttl(&env, &prop_key);
+
+        let next_id = id.checked_add(1).unwrap_or(u64::MAX);
+        env.storage()
+            .instance()
+            .set(&DataKey::NextProposalId, &next_id);
+        extend_instance_ttl(&env);
+
+        events::emit_proposal_created(&env, id, &tag, &new_wasm_hash);
+        Ok(id)
+    }
+
+    /// Approves a pending upgrade proposal, queuing it once threshold is reached.
+    pub fn approve_upgrade(
+        env: Env,
+        signer: Address,
+        proposal_id: u64,
+    ) -> Result<(), GovernorError> {
+        signer.require_auth();
+
+        let config = Self::load_config(&env);
+        Self::require_signer(&config, &signer)?;
+
+        let prop_key = DataKey::Proposal(proposal_id);
+        let mut proposal: UpgradeProposal = env
+            .storage()
+            .persistent()
+            .get(&prop_key)
+            .ok_or(GovernorError::ProposalNotFound)?;
+
+        if proposal.status != ProposalStatus::Pending {
+            return Err(GovernorError::InvalidStatus);
+        }
+        if proposal.approvals.contains(&signer) {
+            return Err(GovernorError::AlreadyApproved);
+        }
+
+        proposal.approvals.push_back(signer.clone());
+        if proposal.approvals.len() >= config.threshold {
+            let now = env.ledger().timestamp();
+            proposal.status = ProposalStatus::Queued;
+            proposal.eta = now.checked_add(proposal.timelock_secs).unwrap_or(u64::MAX);
+        }
+
+        env.storage().persistent().set(&prop_key, &proposal);
+        extend_persistent_ttl(&env, &prop_key);
+
+        events::emit_proposal_approved(&env, proposal_id, &signer);
         Ok(())
     }
 }
