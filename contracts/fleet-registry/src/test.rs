@@ -138,3 +138,39 @@ fn test_register_fleet_requires_auth() {
 
     client.register_fleet(&governor, &tag, &wasm_hash, &None, &label);
 }
+
+#[test]
+fn test_update_factory() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (client, _) = setup_registry(&env);
+    let governor = Address::generate(&env);
+    let factory = Address::generate(&env);
+    let inst = Address::generate(&env);
+    let tag = String::from_str(&env, "vault");
+    let unknown_tag = String::from_str(&env, "unknown");
+    let label = String::from_str(&env, "Vault");
+    let wasm_hash = BytesN::from_array(&env, &[5u8; 32]);
+
+    assert_eq!(
+        client.try_update_factory(&governor, &unknown_tag, &Some(factory.clone())),
+        Err(Ok(RegistryError::FleetNotFound))
+    );
+
+    client.register_fleet(&governor, &tag, &wasm_hash, &None, &label);
+
+    assert_eq!(
+        client.try_register_instance(&factory, &governor, &tag, &inst),
+        Err(Ok(RegistryError::Unauthorized))
+    );
+
+    client.update_factory(&governor, &tag, &Some(factory.clone()));
+    assert_eq!(
+        client.get_fleet(&governor, &tag).unwrap().factory,
+        Some(factory.clone())
+    );
+
+    client.register_instance(&factory, &governor, &tag, &inst);
+    assert_eq!(client.get_instance(&governor, &tag, &0), Some(inst));
+}

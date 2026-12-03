@@ -28,3 +28,16 @@ pub fn emit_instance_registered(env: &Env, governor: &Address, tag: &String, ins
         instance.clone(),
     );
 }
+
+/// Emits an event when a fleet's authorized factory is updated.
+pub fn emit_factory_updated(
+    env: &Env,
+    governor: &Address,
+    tag: &String,
+    factory: &Option<Address>,
+) {
+    env.events().publish(
+        (symbol_short!("fleet_fac"), governor.clone(), tag.clone()),
+        factory.clone(),
+    );
+}

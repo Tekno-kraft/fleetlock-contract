@@ -102,6 +102,30 @@ impl FleetRegistry {
         Ok(())
     }
 
+    /// Updates the authorized factory address for an existing fleet.
+    pub fn update_factory(
+        env: Env,
+        governor: Address,
+        tag: String,
+        factory: Option<Address>,
+    ) -> Result<(), RegistryError> {
+        governor.require_auth();
+
+        let fleet_key = DataKey::Fleet(governor.clone(), tag.clone());
+        let mut record: FleetRecord = env
+            .storage()
+            .persistent()
+            .get(&fleet_key)
+            .ok_or(RegistryError::FleetNotFound)?;
+
+        record.factory = factory.clone();
+        env.storage().persistent().set(&fleet_key, &record);
+        extend_persistent_ttl(&env, &fleet_key);
+
+        events::emit_factory_updated(&env, &governor, &tag, &factory);
+        Ok(())
+    }
+
     /// Registers a deployed contract instance under an existing fleet.
     pub fn register_instance(
         env: Env,
