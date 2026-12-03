@@ -47,3 +47,9 @@ pub fn emit_proposal_executed(
         new_wasm_hash.clone(),
     );
 }
+
+/// Emits an event when a fleet tag's authorized factory is updated.
+pub fn emit_factory_updated(env: &Env, tag: &String, factory: &Option<Address>) {
+    env.events()
+        .publish((symbol_short!("tag_fac"), tag.clone()), factory.clone());
+}

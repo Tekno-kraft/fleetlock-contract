@@ -101,6 +101,36 @@ impl FleetGovernor {
         Ok(())
     }
 
+    /// Updates the authorized factory address for a registered fleet tag.
+    pub fn update_fleet_factory(
+        env: Env,
+        signer: Address,
+        tag: String,
+        factory: Option<Address>,
+    ) -> Result<(), GovernorError> {
+        signer.require_auth();
+
+        let config = Self::load_config(&env);
+        Self::require_signer(&config, &signer)?;
+
+        if !env
+            .storage()
+            .persistent()
+            .has(&DataKey::TagHash(tag.clone()))
+        {
+            return Err(GovernorError::UnknownTag);
+        }
+
+        FleetRegistryClient::new(&env, &config.registry).update_factory(
+            &env.current_contract_address(),
+            &tag,
+            &factory,
+        );
+
+        events::emit_factory_updated(&env, &tag, &factory);
+        Ok(())
+    }
+
     /// Proposes a WASM hash upgrade for an existing fleet tag.
     pub fn propose_upgrade(
         env: Env,

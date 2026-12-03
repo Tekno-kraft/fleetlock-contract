@@ -14,4 +14,6 @@ pub trait FleetRegistryInterface {
     );
 
     fn sync_wasm_hash(env: Env, governor: Address, tag: String, new_wasm_hash: BytesN<32>);
+
+    fn update_factory(env: Env, governor: Address, tag: String, factory: Option<Address>);
 }

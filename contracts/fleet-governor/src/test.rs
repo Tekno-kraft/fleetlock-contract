@@ -37,6 +37,8 @@ impl MockRegistry {
 
     pub fn sync_wasm_hash(_env: Env, _governor: Address, _tag: String, _new_wasm_hash: BytesN<32>) {
     }
+
+    pub fn update_factory(_env: Env, _governor: Address, _tag: String, _factory: Option<Address>) {}
 }
 
 fn setup_governor(
@@ -245,4 +247,31 @@ fn test_propose_upgrade_requires_auth() {
     let uri = String::from_str(&env, "ipfs://Qm");
     let hash_v2 = BytesN::from_array(&env, &[2u8; 32]);
     client.propose_upgrade(&signer1, &tag, &hash_v2, &100, &uri);
+}
+
+#[test]
+fn test_update_fleet_factory() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (client, signer1, _, _, _) = setup_governor(&env, 1, 100);
+    let stranger = Address::generate(&env);
+    let factory = Address::generate(&env);
+    let tag = String::from_str(&env, "vault");
+    let unknown_tag = String::from_str(&env, "unknown");
+    let label = String::from_str(&env, "Vault Fleet");
+    let hash_v1 = upload_v1(&env);
+
+    assert_eq!(
+        client.try_update_fleet_factory(&stranger, &tag, &Some(factory.clone())),
+        Err(Ok(GovernorError::NotSigner))
+    );
+
+    assert_eq!(
+        client.try_update_fleet_factory(&signer1, &unknown_tag, &Some(factory.clone())),
+        Err(Ok(GovernorError::UnknownTag))
+    );
+
+    client.register_tag(&signer1, &tag, &hash_v1, &None, &label);
+    client.update_fleet_factory(&signer1, &tag, &Some(factory));
 }
