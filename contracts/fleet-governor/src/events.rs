@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 use soroban_sdk::{symbol_short, Address, BytesN, Env, String};
 
 /// Emits an event when a new executable reference tag is registered.

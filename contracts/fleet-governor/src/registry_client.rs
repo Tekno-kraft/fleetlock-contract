@@ -1,6 +1,7 @@
 use soroban_sdk::{contractclient, Address, BytesN, Env, String};
 
 /// Cross-contract client interface for `fleet-registry`.
+#[allow(dead_code)]
 #[contractclient(name = "FleetRegistryClient")]
 pub trait FleetRegistryInterface {
     fn register_fleet(

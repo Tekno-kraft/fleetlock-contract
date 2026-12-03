@@ -7,6 +7,19 @@ use soroban_sdk::{
     vec, Address, BytesN, Env, String,
 };
 
+const MINIMAL_WASM_V1: &[u8] =
+    include_bytes!("../../../target/wasm32v1-none/release/demo_vault_v1.wasm");
+const MINIMAL_WASM_V2: &[u8] =
+    include_bytes!("../../../target/wasm32v1-none/release/demo_vault_v2.wasm");
+
+fn upload_v1(env: &Env) -> BytesN<32> {
+    env.deployer().upload_contract_wasm(MINIMAL_WASM_V1)
+}
+
+fn upload_v2(env: &Env) -> BytesN<32> {
+    env.deployer().upload_contract_wasm(MINIMAL_WASM_V2)
+}
+
 #[contract]
 pub struct MockRegistry;
 
@@ -87,7 +100,7 @@ fn test_register_tag_and_validations() {
     let stranger = Address::generate(&env);
     let tag = String::from_str(&env, "vault");
     let label = String::from_str(&env, "Vault Fleet");
-    let hash1 = BytesN::from_array(&env, &[1u8; 32]);
+    let hash1 = upload_v1(&env);
 
     assert_eq!(
         client.try_register_tag(&stranger, &tag, &hash1, &None, &label),
@@ -114,8 +127,8 @@ fn test_multisig_propose_approve_and_timelock_execute() {
     let tag = String::from_str(&env, "vault");
     let label = String::from_str(&env, "Vault Fleet");
     let uri = String::from_str(&env, "ipfs://QmReleaseNotes");
-    let hash_v1 = BytesN::from_array(&env, &[1u8; 32]);
-    let hash_v2 = BytesN::from_array(&env, &[2u8; 32]);
+    let hash_v1 = upload_v1(&env);
+    let hash_v2 = upload_v2(&env);
 
     client.register_tag(&signer1, &tag, &hash_v1, &None, &label);
 
@@ -173,8 +186,8 @@ fn test_veto_and_pause() {
     let label = String::from_str(&env, "Vault Fleet");
     let uri = String::from_str(&env, "ipfs://QmVeto");
     let reason = String::from_str(&env, "Critical bug found");
-    let hash_v1 = BytesN::from_array(&env, &[1u8; 32]);
-    let hash_v2 = BytesN::from_array(&env, &[2u8; 32]);
+    let hash_v1 = upload_v1(&env);
+    let hash_v2 = upload_v2(&env);
 
     client.register_tag(&signer1, &tag, &hash_v1, &None, &label);
 

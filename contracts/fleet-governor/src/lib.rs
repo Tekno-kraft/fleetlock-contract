@@ -139,7 +139,7 @@ impl FleetGovernor {
         let (status, eta) = if config.threshold == 1 {
             (
                 ProposalStatus::Queued,
-                now.checked_add(timelock_secs).unwrap_or(u64::MAX),
+                now.saturating_add(timelock_secs),
             )
         } else {
             (ProposalStatus::Pending, 0)
@@ -162,7 +162,7 @@ impl FleetGovernor {
         env.storage().persistent().set(&prop_key, &proposal);
         extend_persistent_ttl(&env, &prop_key);
 
-        let next_id = id.checked_add(1).unwrap_or(u64::MAX);
+        let next_id = id.saturating_add(1);
         env.storage()
             .instance()
             .set(&DataKey::NextProposalId, &next_id);
@@ -201,7 +201,7 @@ impl FleetGovernor {
         if proposal.approvals.len() >= config.threshold {
             let now = env.ledger().timestamp();
             proposal.status = ProposalStatus::Queued;
-            proposal.eta = now.checked_add(proposal.timelock_secs).unwrap_or(u64::MAX);
+            proposal.eta = now.saturating_add(proposal.timelock_secs);
         }
 
         env.storage().persistent().set(&prop_key, &proposal);

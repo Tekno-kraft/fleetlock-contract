@@ -1,3 +1,4 @@
+#![allow(deprecated)]
 use soroban_sdk::{symbol_short, Address, BytesN, Env, String, Symbol};
 
 /// Emits an event when a new fleet is registered.

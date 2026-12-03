@@ -68,7 +68,7 @@ impl FleetRegistry {
         env.storage().persistent().set(&index_key, &fleet_id);
         extend_persistent_ttl(&env, &index_key);
 
-        let next_count = count.checked_add(1).unwrap_or(u32::MAX);
+        let next_count = count.saturating_add(1);
         env.storage()
             .instance()
             .set(&DataKey::FleetCount, &next_count);
@@ -136,7 +136,7 @@ impl FleetRegistry {
         env.storage().persistent().set(&exists_key, &true);
         extend_persistent_ttl(&env, &exists_key);
 
-        record.instance_count = idx.checked_add(1).unwrap_or(u32::MAX);
+        record.instance_count = idx.saturating_add(1);
         env.storage().persistent().set(&fleet_key, &record);
         extend_persistent_ttl(&env, &fleet_key);
 
