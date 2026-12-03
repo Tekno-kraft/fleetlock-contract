@@ -4,6 +4,9 @@ mod errors;
 mod events;
 mod storage;
 
+#[cfg(test)]
+mod test;
+
 pub use errors::RegistryError;
 pub use storage::{FleetId, FleetRecord};
 
