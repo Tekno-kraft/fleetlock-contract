@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Stellar CLI
+        run: |
+          STELLAR_VERSION="30.0.1"
+          curl -sSL "https://github.com/stellar/stellar-cli/releases/download/v${STELLAR_VERSION}/stellar-cli-${STELLAR_VERSION}-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C /usr/local/bin
+          stellar --version
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Build contract WASMs (including demo-vault v1 & v2)
+        run: |
+          stellar contract build --manifest-path contracts/demo-vault/Cargo.toml
+          cp target/wasm32v1-none/release/demo_vault.wasm target/wasm32v1-none/release/demo_vault_v1.wasm
+          stellar contract build --manifest-path contracts/demo-vault/Cargo.toml --features v2
+          cp target/wasm32v1-none/release/demo_vault.wasm target/wasm32v1-none/release/demo_vault_v2.wasm
+          stellar contract build --manifest-path contracts/fleet-registry/Cargo.toml
+          stellar contract build --manifest-path contracts/fleet-governor/Cargo.toml
+          stellar contract build --manifest-path contracts/demo-fleet-factory/Cargo.toml
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace
