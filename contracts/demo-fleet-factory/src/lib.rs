@@ -3,6 +3,9 @@
 mod events;
 mod registry_client;
 
+#[cfg(test)]
+mod test;
+
 use registry_client::FleetRegistryClient;
 use soroban_sdk::{
     contract, contractimpl, contracttype, panic_with_error, Address, BytesN, ContractExecutable,
@@ -60,16 +63,13 @@ impl DemoFleetFactory {
             .get(&DataKey::Tag)
             .unwrap_or_else(|| panic_with_error!(&env, Error::from_contract_error(3)));
 
-        let deployed = env
-            .deployer()
-            .with_current_contract(salt)
-            .deploy_contract(
-                ContractExecutable::ExternalRef(ContractExecutableRef {
-                    owner: governor.clone(),
-                    tag: tag.clone(),
-                }),
-                (instance_owner,),
-            );
+        let deployed = env.deployer().with_current_contract(salt).deploy_contract(
+            ContractExecutable::ExternalRef(ContractExecutableRef {
+                owner: governor.clone(),
+                tag: tag.clone(),
+            }),
+            (instance_owner,),
+        );
 
         FleetRegistryClient::new(&env, &registry).register_instance(
             &env.current_contract_address(),
