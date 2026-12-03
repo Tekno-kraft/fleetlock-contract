@@ -275,3 +275,31 @@ fn test_update_fleet_factory() {
     client.register_tag(&signer1, &tag, &hash_v1, &None, &label);
     client.update_fleet_factory(&signer1, &tag, &Some(factory));
 }
+
+#[test]
+fn test_execute_rejects_stale_same_hash_proposal() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(2_000);
+
+    let (client, signer1, _, _, _) = setup_governor(&env, 1, 100);
+    let executor = Address::generate(&env);
+    let tag = String::from_str(&env, "vault");
+    let label = String::from_str(&env, "Vault Fleet");
+    let uri = String::from_str(&env, "ipfs://QmV2");
+    let hash_v1 = upload_v1(&env);
+    let hash_v2 = upload_v2(&env);
+
+    client.register_tag(&signer1, &tag, &hash_v1, &None, &label);
+
+    let prop1 = client.propose_upgrade(&signer1, &tag, &hash_v2, &100, &uri);
+    let prop2 = client.propose_upgrade(&signer1, &tag, &hash_v2, &100, &uri);
+
+    env.ledger().set_timestamp(2_100);
+    client.execute_upgrade(&executor, &prop1);
+
+    assert_eq!(
+        client.try_execute_upgrade(&executor, &prop2),
+        Err(Ok(GovernorError::SameWasmHash))
+    );
+}

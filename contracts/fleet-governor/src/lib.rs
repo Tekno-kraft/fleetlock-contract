@@ -311,10 +311,19 @@ impl FleetGovernor {
             return Err(GovernorError::TimelockNotElapsed);
         }
 
+        let tag_key = DataKey::TagHash(proposal.tag.clone());
+        let current_hash: BytesN<32> = env
+            .storage()
+            .persistent()
+            .get(&tag_key)
+            .ok_or(GovernorError::UnknownTag)?;
+        if current_hash == proposal.new_wasm_hash {
+            return Err(GovernorError::SameWasmHash);
+        }
+
         env.executable_refs()
             .set(&proposal.tag, &proposal.new_wasm_hash);
 
-        let tag_key = DataKey::TagHash(proposal.tag.clone());
         env.storage()
             .persistent()
             .set(&tag_key, &proposal.new_wasm_hash);
