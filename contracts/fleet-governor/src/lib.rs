@@ -5,6 +5,9 @@ mod events;
 mod registry_client;
 mod storage;
 
+#[cfg(test)]
+mod test;
+
 pub use errors::GovernorError;
 pub use storage::{GovernorConfig, ProposalStatus, UpgradeProposal};
 
