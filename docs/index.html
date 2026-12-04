@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FleetLock Contracts — CAP-85 Fleet Governance on Stellar Soroban</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">FleetLock Docs</div>
+      <div class="brand-sub">Stellar Soroban · CAP-85</div>
+
+      <div class="nav-group">
+        <div class="nav-label">Introduction</div>
+        <a class="nav-link" href="#overview">Overview</a>
+        <a class="nav-link" href="#architecture">Architecture &amp; Flow</a>
+        <a class="nav-link" href="#lifecycle">Upgrade Lifecycle</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Contract Reference</div>
+        <a class="nav-link" href="#fleet-registry">fleet-registry</a>
+        <a class="nav-link" href="#fleet-governor">fleet-governor</a>
+        <a class="nav-link" href="#demo-fleet-factory">demo-fleet-factory</a>
+        <a class="nav-link" href="#demo-vault">demo-vault</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Operations</div>
+        <a class="nav-link" href="#security">Security &amp; TTL Model</a>
+        <a class="nav-link" href="#testnet">Testnet Deployment</a>
+        <a class="nav-link" href="#quickstart">Local Build &amp; Test</a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Links</div>
+        <a class="nav-link" href="https://github.com/Tekno-kraft/fleetlock-contract" target="_blank" rel="noopener">GitHub Repository</a>
+        <a class="nav-link" href="https://github.com/Tekno-kraft/fleetlock-app" target="_blank" rel="noopener">Companion App</a>
+        <a class="nav-link" href="https://github.com/Tekno-kraft/fleetlock-contract/releases/tag/v0.1.0" target="_blank" rel="noopener">Release v0.1.0</a>
+      </div>
+    </aside>
+
+    <main class="content">
+      <section class="hero" id="overview">
+        <div class="badges">
+          <span class="badge">Soroban SDK v28.0.0</span>
+          <span class="badge">CAP-85 ExternalRef</span>
+          <span class="badge green">Testnet Live · v0.1.0</span>
+          <span class="badge">MIT License</span>
+        </div>
+        <h1>FleetLock Smart Contracts</h1>
+        <p>
+          <strong>FleetLock</strong> is a Stellar Soroban contract suite for <strong>atomic, governance-controlled fleet upgrades</strong>.
+          Instead of upgrading dozens or hundreds of deployed contract instances one transaction at a time, FleetLock binds every
+          factory-deployed instance to a shared <strong>CAP-85 Executable Reference</strong> (<code>(governor, tag)</code>).
+          When a multisig + timelock upgrade passes, updating that single reference upgrades the entire fleet in one atomic transaction
+          while preserving every instance's on-chain state.
+        </p>
+      </section>
+
+      <div class="card-grid">
+        <div class="card">
+          <h4>fleet-registry</h4>
+          <p>On-chain directory indexing fleets by <code>(governor, tag)</code>, current WASM hash, authorized factory, and deployed instances.</p>
+        </div>
+        <div class="card">
+          <h4>fleet-governor</h4>
+          <p>M-of-N multisig governance with minimum timelock delays, guardian veto &amp; pause controls, and CAP-85 execution.</p>
+        </div>
+        <div class="card">
+          <h4>demo-fleet-factory</h4>
+          <p>Deploys <code>demo-vault</code> instances using <code>ContractExecutable::ExternalRef</code> and registers them automatically.</p>
+        </div>
+        <div class="card">
+          <h4>demo-vault</h4>
+          <p>Minimal stateful target contract (<code>v1</code> default, <code>v2</code> feature) proving zero-downtime state preservation.</p>
+        </div>
+      </div>
+
+      <h2 id="architecture">Architecture &amp; CAP-85 Flow</h2>
+      <p>
+        In standard Soroban deployments, each contract instance points directly to a fixed WASM hash. Under <strong>CAP-85</strong>,
+        a contract can be deployed with <code>ContractExecutable::ExternalRef(ContractExecutableRef { owner, tag })</code>.
+        Whenever anyone invokes that instance, the Soroban host resolves the executable WASM from <code>owner</code>'s
+        <code>executable_refs</code> entry for <code>tag</code>.
+      </p>
+
+      <pre><code>  Signers (M-of-N) ──► FleetGovernor ── env.executable_refs().set(tag, wasm_hash) ──► Ledger Tag ("vault")
+       │                    │                                                                  ▲
+   Guardian            sync_wasm_hash                                             ExternalRef(governor, tag)
+  (veto/pause)              ▼                                                                  │
+                       FleetRegistry ◄── register_instance ── DemoFleetFactory ──► DemoVault instances</code></pre>
+
+      <h2 id="lifecycle">End-to-End Upgrade Lifecycle</h2>
+      <ol>
+        <li><strong>Register Tag:</strong> A governor signer calls <code>fleet-governor::register_tag</code> with the initial WASM hash, optional factory address, and fleet label. The governor sets <code>env.executable_refs().set(&amp;tag, &amp;initial_wasm_hash)</code> and registers the fleet in <code>fleet-registry</code>.</li>
+        <li><strong>Deploy Fleet Instances:</strong> Users or operators call <code>demo-fleet-factory::deploy_instance</code>. Each deployed contract uses <code>ExternalRef { owner: governor, tag }</code> and is recorded in <code>fleet-registry</code>.</li>
+        <li><strong>Propose Upgrade:</strong> A signer calls <code>propose_upgrade</code> with a new uploaded WASM hash, a timelock duration (<code>&gt;= min_timelock_secs</code>), and a metadata URI.</li>
+        <li><strong>Multisig Approval &amp; Timelock:</strong> Other signers call <code>approve_upgrade</code>. Once <code>approvals.len() &gt;= threshold</code>, the proposal transitions from <code>Pending</code> to <code>Queued</code> with <code>eta = now + timelock_secs</code>. (If <code>threshold == 1</code>, it queues immediately on creation.)</li>
+        <li><strong>Guardian Safety Window:</strong> While <code>Pending</code> or <code>Queued</code>, the designated <code>guardian</code> can call <code>veto_upgrade</code> to cancel a malicious/buggy proposal or <code>set_paused(true)</code> to halt new proposals and executions.</li>
+        <li><strong>Atomic Execution:</strong> Once <code>ledger.timestamp() &gt;= eta</code>, any authorized executor calls <code>execute_upgrade</code>. The governor updates <code>env.executable_refs()</code> and syncs <code>fleet-registry</code>. Every instance in the fleet immediately runs the new WASM on its next invocation.</li>
+      </ol>
+
+      <h2 id="fleet-registry">Contract 1: <code>fleet-registry</code></h2>
+      <p>
+        Maintains the canonical on-chain index of fleets and their deployed contract instances.
+        Source: <code>contracts/fleet-registry/src/</code>.
+      </p>
+
+      <h3>Public Functions</h3>
+      <table>
+        <thead>
+          <tr><th>Function</th><th>Auth</th><th>Description</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>__constructor(admin)</code></td><td>Deployer</td><td>Stores <code>Admin</code> and initializes <code>FleetCount = 0</code>.</td></tr>
+          <tr><td><code>register_fleet(governor, tag, current_wasm_hash, factory, label)</code></td><td><code>governor</code></td><td>Registers a new <code>(governor, tag)</code> fleet; rejects duplicates with <code>AlreadyRegistered</code>.</td></tr>
+          <tr><td><code>sync_wasm_hash(governor, tag, new_wasm_hash)</code></td><td><code>governor</code></td><td>Updates <code>FleetRecord.current_wasm_hash</code> after an upgrade executes.</td></tr>
+          <tr><td><code>update_factory(governor, tag, factory)</code></td><td><code>governor</code></td><td>Updates the authorized factory address post-registration.</td></tr>
+          <tr><td><code>register_instance(caller, governor, tag, instance)</code></td><td><code>caller</code></td><td>Appends a deployed instance if <code>caller == governor || Some(caller) == record.factory</code>; rejects duplicates.</td></tr>
+          <tr><td><code>get_fleet(governor, tag)</code></td><td>Read-only</td><td>Returns <code>Option&lt;FleetRecord&gt;</code>.</td></tr>
+          <tr><td><code>get_fleet_count()</code></td><td>Read-only</td><td>Returns total registered fleets (<code>u32</code>).</td></tr>
+          <tr><td><code>get_fleet_at(index)</code></td><td>Read-only</td><td>Returns <code>Option&lt;FleetId&gt;</code> at <code>index</code>.</td></tr>
+          <tr><td><code>get_instance(governor, tag, index)</code></td><td>Read-only</td><td>Returns <code>Option&lt;Address&gt;</code> for the instance at <code>index</code>.</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Errors (<code>RegistryError</code>) &amp; Events</h3>
+      <p>
+        <strong>Errors:</strong> <code>AlreadyRegistered = 1</code>, <code>FleetNotFound = 2</code>, <code>Unauthorized = 3</code>, <code>InstanceAlreadyRegistered = 4</code>.<br />
+        <strong>Events:</strong> <code>("fleet_reg", governor, tag)</code>, <code>("fleet_sync", governor, tag)</code>, <code>("fleet_fac", governor, tag)</code>, <code>("inst_reg", governor, tag)</code>.
+      </p>
+
+      <h2 id="fleet-governor">Contract 2: <code>fleet-governor</code></h2>
+      <p>
+        Owns the CAP-85 executable reference tags and enforces multisig, timelock, and guardian safety rules.
+        Source: <code>contracts/fleet-governor/src/</code>.
+      </p>
+
+      <h3>Public Functions</h3>
+      <table>
+        <thead>
+          <tr><th>Function</th><th>Auth</th><th>Description</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>__constructor(registry, signers, threshold, min_timelock_secs, guardian)</code></td><td>Deployer</td><td>Validates non-empty unique signers and <code>1 &lt;= threshold &lt;= signers.len()</code>.</td></tr>
+          <tr><td><code>register_tag(signer, tag, initial_wasm_hash, factory, label)</code></td><td><code>signer</code></td><td>Sets CAP-85 <code>executable_refs</code> and registers the fleet in <code>fleet-registry</code>.</td></tr>
+          <tr><td><code>update_fleet_factory(signer, tag, factory)</code></td><td><code>signer</code></td><td>Forwards a factory address update to <code>fleet-registry::update_factory</code>.</td></tr>
+          <tr><td><code>propose_upgrade(proposer, tag, new_wasm_hash, timelock_secs, metadata_uri)</code></td><td><code>proposer</code></td><td>Creates an <code>UpgradeProposal</code>; rejects paused state, same hash, or short timelock.</td></tr>
+          <tr><td><code>approve_upgrade(signer, proposal_id)</code></td><td><code>signer</code></td><td>Records approval; queues proposal with <code>eta = now + timelock_secs</code> once threshold is met.</td></tr>
+          <tr><td><code>veto_upgrade(guardian, proposal_id, reason)</code></td><td><code>guardian</code></td><td>Vetoes a <code>Pending</code> or <code>Queued</code> proposal.</td></tr>
+          <tr><td><code>set_paused(guardian, paused)</code></td><td><code>guardian</code></td><td>Pauses or unpauses proposal creation and execution.</td></tr>
+          <tr><td><code>execute_upgrade(executor, proposal_id)</code></td><td><code>executor</code></td><td>Executes a <code>Queued</code> proposal after <code>eta</code>, rejecting stale same-hash proposals; updates <code>executable_refs</code> and syncs registry.</td></tr>
+          <tr><td><code>get_config()</code> / <code>is_paused()</code> / <code>get_tag_hash(tag)</code> / <code>get_proposal(id)</code></td><td>Read-only</td><td>Inspect governor configuration, pause state, tag WASM hash, and proposals.</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Errors (<code>GovernorError</code>) &amp; Events</h3>
+      <p>
+        <strong>Errors:</strong> <code>InvalidConfig = 1</code>, <code>NotSigner = 2</code>, <code>UnknownTag = 3</code>, <code>TagAlreadyExists = 4</code>,
+        <code>TimelockTooShort = 5</code>, <code>SameWasmHash = 6</code>, <code>ProposalNotFound = 7</code>, <code>InvalidStatus = 8</code>,
+        <code>AlreadyApproved = 9</code>, <code>TimelockNotElapsed = 10</code>, <code>ContractPaused = 11</code>, <code>NotGuardian = 12</code>.<br />
+        <strong>Events:</strong> <code>("tag_reg", tag)</code>, <code>("tag_fac", tag)</code>, <code>("prop_new", id, tag)</code>, <code>("prop_app", id, signer)</code>, <code>("prop_veto", id, guardian)</code>, <code>("paused", guardian)</code>, <code>("prop_exec", id, tag)</code>.
+      </p>
+
+      <h2 id="demo-fleet-factory">Contract 3: <code>demo-fleet-factory</code></h2>
+      <p>
+        Deploys <code>demo-vault</code> instances using <code>ContractExecutable::ExternalRef</code> bound to <code>(governor, tag)</code>
+        and registers each instance in <code>fleet-registry</code>.
+      </p>
+      <table>
+        <thead>
+          <tr><th>Function</th><th>Auth</th><th>Description</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>__constructor(governor, registry, tag)</code></td><td>Deployer</td><td>Stores the fleet's governor, registry, and tag in instance storage.</td></tr>
+          <tr><td><code>deploy_instance(caller, salt, instance_owner)</code></td><td><code>caller</code></td><td>Deploys a new <code>ExternalRef</code> contract with constructor arg <code>(instance_owner,)</code>, registers it, and emits <code>demo_deploy</code>.</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="demo-vault">Contract 4: <code>demo-vault</code></h2>
+      <p>
+        Minimal stateful contract with Cargo feature <code>v2</code> (<code>version()</code> returns <code>1</code> by default, <code>2</code> with <code>--features v2</code>).
+        Supports <code>__constructor(owner)</code>, <code>version()</code>, <code>ping(caller)</code> (checked counter increment), and <code>get_state() -&gt; (Address, u64, u32)</code>.
+      </p>
+
+      <h2 id="security">Security &amp; Storage TTL Model</h2>
+      <div class="callout">
+        <strong>Unaudited Software Notice:</strong> These contracts are provided for Stellar Testnet demonstration and development.
+        Do not deploy to Stellar Mainnet with real assets without an independent security audit.
+      </div>
+      <ul>
+        <li><strong>Explicit Authorization:</strong> Every mutating public function calls <code>.require_auth()</code> on the authorizing <code>Address</code> before mutating state.</li>
+        <li><strong>No Panicking Arithmetic:</strong> Counters and timestamps use checked or saturating arithmetic; no floating-point types or production <code>unwrap()</code> calls.</li>
+        <li><strong>Automatic TTL Extensions:</strong> Instance storage is extended on every write (<code>threshold: 100,800</code>, <code>bump: 518,400</code> ledgers ~30 days), and persistent records are extended on every write (<code>threshold: 518,400</code>, <code>bump: 3,110,400</code> ledgers ~180 days).</li>
+      </ul>
+
+      <h2 id="testnet">Live Stellar Testnet Deployment</h2>
+      <table>
+        <thead>
+          <tr><th>Resource</th><th>Address / Hash</th><th>Explorer</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>fleet-registry</code></td><td><code>CCWPVHN727J5HC4LHMMO4PZ64XXXNLSAJNXFKDWASP6YCUJ3UWKSXNPH</code></td><td><a href="https://stellar.expert/explorer/testnet/contract/CCWPVHN727J5HC4LHMMO4PZ64XXXNLSAJNXFKDWASP6YCUJ3UWKSXNPH" target="_blank" rel="noopener">View</a></td></tr>
+          <tr><td><code>fleet-governor</code></td><td><code>CBDZAVNMJQR4I7BWZ42Y5XUY4PTKDYULU2ALN6UMBJSRJKCZR5XA75NW</code></td><td><a href="https://stellar.expert/explorer/testnet/contract/CBDZAVNMJQR4I7BWZ42Y5XUY4PTKDYULU2ALN6UMBJSRJKCZR5XA75NW" target="_blank" rel="noopener">View</a></td></tr>
+          <tr><td><code>demo-fleet-factory</code></td><td><code>CD3ROKIDCZMP2QLWKTLGUKTTRF2OOVF75OJDDLEFFWMYSI5BW2AUWNEB</code></td><td><a href="https://stellar.expert/explorer/testnet/contract/CD3ROKIDCZMP2QLWKTLGUKTTRF2OOVF75OJDDLEFFWMYSI5BW2AUWNEB" target="_blank" rel="noopener">View</a></td></tr>
+          <tr><td><code>demo-vault</code> Instance 1</td><td><code>CC45M2FQHSDB4CFWGAP3ERTZ5XPZV7TZHRR6MXNQCGCHXAEW6XK3F4G7</code></td><td><a href="https://stellar.expert/explorer/testnet/contract/CC45M2FQHSDB4CFWGAP3ERTZ5XPZV7TZHRR6MXNQCGCHXAEW6XK3F4G7" target="_blank" rel="noopener">View</a></td></tr>
+          <tr><td><code>demo-vault</code> Instance 2</td><td><code>CC7KDCHQDARLYWYTSSZC6MOT36KHOWTI3Y7MVFVIMFF7CO2DWK63UH3X</code></td><td><a href="https://stellar.expert/explorer/testnet/contract/CC7KDCHQDARLYWYTSSZC6MOT36KHOWTI3Y7MVFVIMFF7CO2DWK63UH3X" target="_blank" rel="noopener">View</a></td></tr>
+          <tr><td><code>VAULT_V1_HASH</code></td><td colspan="2"><code>81970cbcac2b16cb089d802839440b95d84b6b6216a4cd9f8fd65831d0e65f1d</code></td></tr>
+          <tr><td><code>VAULT_V2_HASH</code></td><td colspan="2"><code>1992160e5319841cb68d1ca30aa81aad7100bdc639d07521e039a795f8cb5481</code></td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="quickstart">Local Build &amp; Test</h2>
+      <p>
+        Build <code>demo-vault</code> v1 and v2 WASM artifacts first, because <code>fleet-governor</code> and
+        <code>demo-fleet-factory</code> tests embed them via <code>include_bytes!</code>:
+      </p>
+      <pre><code>stellar contract build --manifest-path contracts/demo-vault/Cargo.toml
+cp target/wasm32v1-none/release/demo_vault.wasm target/wasm32v1-none/release/demo_vault_v1.wasm
+
+stellar contract build --manifest-path contracts/demo-vault/Cargo.toml --features v2
+cp target/wasm32v1-none/release/demo_vault.wasm target/wasm32v1-none/release/demo_vault_v2.wasm
+
+stellar contract build --manifest-path contracts/fleet-registry/Cargo.toml
+stellar contract build --manifest-path contracts/fleet-governor/Cargo.toml
+stellar contract build --manifest-path contracts/demo-fleet-factory/Cargo.toml
+
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --workspace</code></pre>
+    </main>
+  </div>
+</body>
+</html>

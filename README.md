@@ -1,8 +1,11 @@
 # FleetLock Contracts
 
 [![CI](https://github.com/Tekno-kraft/fleetlock-contract/actions/workflows/ci.yml/badge.svg)](https://github.com/Tekno-kraft/fleetlock-contract/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](Cargo.toml)
+[![Docs](https://img.shields.io/badge/Docs-GitHub%20Pages-7C3AED.svg)](https://tekno-kraft.github.io/fleetlock-contract/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Stellar Soroban](https://img.shields.io/badge/Stellar-Soroban%20SDK%20v28-7C3AED.svg)](https://developers.stellar.org/docs/smart-contracts)
+
+**Documentation:** [https://tekno-kraft.github.io/fleetlock-contract/](https://tekno-kraft.github.io/fleetlock-contract/)
 
 **FleetLock** is a Stellar Soroban smart contract suite for **atomic, governance-controlled fleet upgrades** using **CAP-85 Executable References** (`ContractExecutable::ExternalRef`). Instead of upgrading deployed contract instances one by one, a factory deploys instances bound to a `(governor, tag)` reference, and a multisig + timelock + guardian-veto `FleetGovernor` updates the tag's WASM hash atomically for the entire fleet.
 
