@@ -75,7 +75,7 @@ stellar contract invoke \
   --signer "$ADMIN_ADDR" \
   --tag "$FLEET_TAG" \
   --initial_wasm_hash "$VAULT_V1_HASH" \
-  --factory "$FACTORY_ID" \
+  --factory "\"$FACTORY_ID\"" \
   --label "Demo Vault Fleet"
 
 echo ""
