@@ -1,0 +1,36 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in FleetLock contracts
+title: "fix(contracts): "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: contract
+    attributes:
+      label: Affected Contract / Component
+      options:
+        - fleet-registry
+        - fleet-governor
+        - demo-fleet-factory
+        - demo-vault
+        - scripts / CI
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction Steps / Test Case
+      description: Steps or `soroban-sdk::testutils` snippet to reproduce.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Toolchain Versions
+      placeholder: "rustc 1.98.1, stellar-cli 30.0.1, soroban-sdk 28.0.0"
